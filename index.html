@@ -3,198 +3,135 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Pocket3D Fixed Version</title>
-<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
-<script src="https://3dmol.csb.pitt.edu/build/3Dmol-min.js"></script>
-<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+<title>Pocket3D Full</title>
+<script src="https://3dmol.org/build/3Dmol-min.js"></script>
 <style>
-body { font-family: Arial, sans-serif; }
-#viewer { width: 100%; height: 600px; border: 1px solid #ccc; }
-.sidebar { max-width: 450px; position: relative; z-index: 1000; }
-.container-fluid { padding-top: 20px; }
-.info-panel { margin-top: 10px; padding: 10px; border: 1px solid #ccc; height: 220px; overflow-y: auto; background-color: #f9f9f9; position: relative; z-index: 1000; }
-input, select, button { position: relative; z-index: 1000; }
+body { font-family: Arial; margin: 0; padding: 10px; }
+#viewer { width: 70%; height: 600px; display: inline-block; border: 1px solid #ccc; }
+#controls { width: 28%; display: inline-block; vertical-align: top; margin-left: 2%; }
+button, select, input { display: block; width: 100%; margin-bottom: 10px; }
+.info-panel { border: 1px solid #ccc; padding: 5px; height: 150px; overflow-y: auto; background: #f9f9f9; }
 </style>
 </head>
 <body>
-<div class="container-fluid">
-<div class="row">
-<div class="col-md-4 sidebar">
-<h3>Protein Viewer Controls</h3>
-<div class="mb-2">
-<label>PDB ID:</label>
-<input type="text" id="pdbId" class="form-control" placeholder="e.g., 1CRN">
-<button class="btn btn-primary mt-1 w-100" onclick="loadPDB()">Load PDB</button>
-</div>
-<div class="mb-2">
-<label>UniProt ID (AlphaFold):</label>
-<input type="text" id="uniprotId" class="form-control" placeholder="e.g., P69905">
-<button class="btn btn-info mt-1 w-100" onclick="loadAlphaFold()">Load AlphaFold</button>
-</div>
-<div class="mb-2">
-<label>Upload Protein PDB:</label>
-<input type="file" id="pdbFile" class="form-control" accept=".pdb">
-<button class="btn btn-primary mt-1 w-100" onclick="loadFile()">Upload Protein</button>
-</div>
-<div class="mb-2">
-<label>Upload Ligand PDB(s):</label>
-<input type="file" id="ligandFile" class="form-control" accept=".pdb" multiple>
-<button class="btn btn-success mt-1 w-100" onclick="loadLigands()">Upload Ligands</button>
-</div>
-<div class="mb-2">
-<label>Style:</label>
-<select id="styleSelect" class="form-select" onchange="updateStyle()">
+
+<div id="controls">
+<h3>Pocket3D Controls</h3>
+<input type="file" id="pdbFile" accept=".pdb">
+<button onclick="loadProtein()">Load Protein</button>
+<input type="file" id="ligandFile" accept=".pdb" multiple>
+<button onclick="loadLigands()">Upload Ligands</button>
+<select id="styleSelect" onchange="updateStyle()">
 <option value="cartoon">Cartoon</option>
 <option value="stick">Stick</option>
 <option value="surface">Surface</option>
 </select>
-</div>
-<div class="mb-2">
-<label>Color Scheme:</label>
-<select id="colorSelect" class="form-select" onchange="updateStyle()">
+<select id="colorSelect" onchange="updateStyle()">
 <option value="spectrum">Spectrum</option>
 <option value="chain">Chain</option>
 <option value="ss">Secondary Structure</option>
 <option value="element">Element</option>
 </select>
-</div>
-<div class="mb-2">
-<button class="btn btn-warning w-100" onclick="toggleLigands()">Toggle Ligands</button>
-<button class="btn btn-secondary w-100 mt-1" onclick="toggleLabels()">Toggle Labels</button>
-<button class="btn btn-danger w-100 mt-1" onclick="togglePocket()">Toggle Pocket Highlight</button>
-<button class="btn btn-info w-100 mt-1" onclick="startDistance()">Measure Distance</button>
-</div>
-<div class="mb-2">
-<button class="btn btn-dark w-100" onclick="downloadImage()">Download Image</button>
-</div>
+<button onclick="toggleLigands()">Toggle Ligands</button>
+<button onclick="enableDistanceMode()">Measure Distance</button>
 <div class="info-panel" id="infoPanel">
-<strong>Residue / Ligand Info:</strong><br>
-Hover or click a residue/ligand to see details here.
+<strong>Info:</strong><br>Hover/click residues or ligands to see details.
 </div>
 </div>
-<div class="col-md-8">
+
 <div id="viewer"></div>
-</div>
-</div>
-</div>
+
 <script>
-let element = document.getElementById("viewer");
-let viewer = $3Dmol.createViewer(element, { backgroundColor: 'white' });
-let pdbText = "", ligandTexts = [];
+let viewer = $3Dmol.createViewer('viewer', { backgroundColor: 'white' });
 let proteinModel = null, ligandModels = [];
-let showLigands = true, showLabels = true, showPocket = true;
-let measuring = false, selectedAtoms = [];
+let distanceMode = false, selectedAtoms = [];
 
-// Load Protein
-function loadPDB(){
-let pdbId = document.getElementById("pdbId").value.trim();
-if(!pdbId){ alert("Enter PDB ID"); return; }
-viewer.clear(); ligandModels=[]; ligandTexts=[]; selectedAtoms=[];
-$.get(`https://files.rcsb.org/download/${pdbId}.pdb`, function(data){ pdbText = data; loadProtein(); }).fail(()=>alert("Failed to load PDB"));
-}
-
-function loadAlphaFold(){
-let uniprotId = document.getElementById("uniprotId").value.trim();
-if(!uniprotId){ alert("Enter UniProt ID"); return; }
-viewer.clear(); ligandModels=[]; ligandTexts=[]; selectedAtoms=[];
-$.get(`https://www.alphafold.ebi.ac.uk/files/AF-${uniprotId}-F1-model_v4.pdb`, function(data){ pdbText = data; loadProtein(); }).fail(()=>alert("Failed to load AlphaFold structure"));
-}
-
-function loadFile(){
-let fileInput = document.getElementById("pdbFile");
-if(!fileInput.files.length){ alert("Select a PDB file"); return; }
-let reader = new FileReader();
-reader.onload = function(e){ pdbText = e.target.result; loadProtein(); }
-reader.readAsText(fileInput.files[0]);
+// Load protein
+function loadProtein() {
+    const file = document.getElementById('pdbFile').files[0];
+    if (!file) { alert('Select a PDB file'); return; }
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        viewer.clear();
+        const pdbData = e.target.result;
+        proteinModel = viewer.addModel(pdbData, 'pdb');
+        proteinModel.setStyle({}, { cartoon: { color: 'spectrum' } });
+        viewer.zoomTo();
+        viewer.render();
+        enableAtomClicks();
+    };
+    reader.readAsText(file);
 }
 
-function loadProtein(){
-viewer.clear();
-proteinModel = viewer.addModel(pdbText,"pdb");
-applyStyle(); highlightLigands(); labelSecondaryStructures(); addHoverClickEvents();
-viewer.zoomTo(); viewer.render();
-ligandModels.forEach((_,i)=>loadLigandModel(i));
+// Load ligands
+function loadLigands() {
+    const files = document.getElementById('ligandFile').files;
+    if (!files.length) { alert('Select ligand file(s)'); return; }
+    ligandModels = [];
+    Array.from(files).forEach(file => {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const ligandData = e.target.result;
+            const ligandModel = viewer.addModel(ligandData, 'pdb');
+            ligandModel.setStyle({}, { stick: { colorscheme: 'cyanCarbon' } });
+            ligandModels.push(ligandModel);
+            viewer.render();
+            enableAtomClicks();
+        };
+        reader.readAsText(file);
+    });
 }
 
-// Load multiple ligands
-function loadLigands(){
-let fileInput = document.getElementById("ligandFile");
-if(!fileInput.files.length){ alert("Select ligand file(s)"); return; }
-ligandTexts = [];
-for(let i=0;i<fileInput.files.length;i++){
-let reader = new FileReader();
-reader.onload = function(e){
-ligandTexts[i] = e.target.result;
-loadLigandModel(i);
-}
-reader.readAsText(fileInput.files[i]);
-}
-}
-
-function loadLigandModel(index){
-if(!ligandTexts[index]) return;
-ligandModels[index] = viewer.addModel(ligandTexts[index],"pdb");
-let colors = ['cyanCarbon','magentaCarbon','orangeCarbon','limeCarbon','pinkCarbon','yellowCarbon'];
-viewer.setStyle({model:ligandModels[index].getID()},{stick:{colorscheme:colors[index % colors.length]}});
-highlightPocket(ligandModels[index]);
-viewer.render();
+// Apply style & color
+function updateStyle() {
+    if (!proteinModel) return;
+    const style = document.getElementById('styleSelect').value;
+    const color = document.getElementById('colorSelect').value;
+    let styleObj = {};
+    if (style === 'cartoon') styleObj = { cartoon: { color: color } };
+    else if (style === 'stick') styleObj = { stick: { colorscheme: color } };
+    else if (style === 'surface') styleObj = { surface: { color: color, opacity: 0.7 } };
+    proteinModel.setStyle({}, styleObj);
+    ligandModels.forEach(m => m.setStyle({}, { stick: { colorscheme: 'cyanCarbon' } }));
+    viewer.render();
+    enableAtomClicks();
 }
 
-// Apply style/color
-function applyStyle(){
-if(!proteinModel) return;
-let style = document.getElementById("styleSelect").value;
-let color = document.getElementById("colorSelect").value;
-let styleObj = {};
-if(style==="cartoon") styleObj = {cartoon:{color:color}};
-else if(style==="stick") styleObj = {stick:{colorscheme:color}};
-else if(style==="surface") styleObj = {surface:{color:color, opacity:0.7}};
-viewer.setStyle({}, styleObj);
+// Toggle ligand visibility
+let ligandsVisible = true;
+function toggleLigands() {
+    ligandsVisible = !ligandsVisible;
+    ligandModels.forEach(m => m.setStyle({}, ligandsVisible ? { stick: { colorscheme: 'cyanCarbon' } } : {}));
+    viewer.render();
 }
 
-// Toggle functions
-function toggleLigands(){ showLigands = !showLigands; ligandModels.forEach(m=>viewer.setStyle({model:m.getID()}, showLigands?{stick:{colorscheme:'cyanCarbon'}}:{})); viewer.render();}
-function toggleLabels(){ showLabels = !showLabels; labelSecondaryStructures(); viewer.render();}
-function togglePocket(){ showPocket = !showPocket; ligandModels.forEach(m=>highlightPocket(m)); viewer.render();}
-
-// Label helices/sheets
-function labelSecondaryStructures(){
-if(!proteinModel) return;
-viewer.removeAllLabels();
-if(!showLabels) return;
-let lines = pdbText.split("\n");
-for(let line of lines){
-if(line.startsWith("HELIX")){
-let startResi = parseInt(line.substring(21,25));
-let endResi = parseInt(line.substring(33,37));
-let chainID = line[19];
-let labelPos = Math.floor((startResi+endResi)/2);
-viewer.addLabel(`Helix ${labelPos}`,{position:{resi:labelPos, chain:chainID}, fontSize:12, fontColor:'red'});
-}
-if(line.startsWith("SHEET")){
-let startResi = parseInt(line.substring(22,26));
-let endResi = parseInt(line.substring(33,37));
-let chainID = line[21];
-let labelPos = Math.floor((startResi+endResi)/2);
-viewer.addLabel(`Sheet ${labelPos}`,{position:{resi:labelPos, chain:chainID}, fontSize:12, fontColor:'blue'});
-}
-}
+// Distance measurement
+function enableDistanceMode() {
+    distanceMode = true;
+    selectedAtoms = [];
+    alert('Distance mode enabled: Click two atoms to measure distance.');
 }
 
-// Highlight pocket around ligand
-function highlightPocket(model){
-if(!model || !showPocket) return;
-viewer.setStyle({surface:true},{});
-let ligAtoms = model.getAtoms();
-ligAtoms.forEach(lig=>{
-viewer.setStyle({within:{distance:5, atom:lig}},{surface:{color:'orange', opacity:0.5}});
-});
+// Atom click
+function enableAtomClicks() {
+    if (!viewer) return;
+    viewer.removeAllClickables();
+    viewer.setClickable({}, function(atom) {
+        if (!distanceMode) return;
+        selectedAtoms.push(atom);
+        if (selectedAtoms.length === 2) {
+            const [a, b] = selectedAtoms;
+            const dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z;
+            const dist = Math.sqrt(dx*dx + dy*dy + dz*dz).toFixed(2);
+            alert(`Distance: ${dist} Å`);
+            viewer.addLine({ start: a, end: b, dashed: false, color: 'red' });
+            viewer.render();
+            selectedAtoms = [];
+            distanceMode = false;
+        }
+    });
 }
+</script>
 
-// Hover, click, distance measurement
-function addHoverClickEvents(){
-let infoPanel = document.getElementById("infoPanel");
-viewer.on('hover', function(atom){
-if(atom){
-let info = `Residue: ${atom.resn} | Chain: ${atom.chain} | Number: ${atom.resi}`;
-if(atom.het
+</body>
+</html>
